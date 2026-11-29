@@ -1,0 +1,22 @@
+# yaml-language-server: $schema:none
+
+# Default values for vllm.
+# This is a YAML-formatted file.
+# Declare variables to be passed into your templates.
+
+replicaCount: 1
+image:
+  repository: 192.168.31.208:30002/models/vllm-openapi
+  tag: v1.0.0
+  pullPolicy: IfNotPresent
+
+model:
+  reference: 192.168.31.208:30002/models/qwen2.5-1.5b:v1.0.1
+  pullPolicy: IfNotPresent
+  mountPath: /model
+  util: 0.80 # 预算 - ( 权重 + 其余 ) = KV；权重 3051 + 其余约 900 = 3951 MiB
+  # 105 = KV 池 87,936 ÷ (800 输出 + 22 prompt) ≈ 107 路，留 2 路余量吸收 KV 池波动
+  # 实测 108 是吞吐最高点（4176 tok/s / 0.0031 元每百万 token），
+  # 105 吞吐几乎相同，但 KV 池下次若缩到 86k 也不会触发 preempt
+  maxNumSeqs: 105
+  maxModelLen: 8192

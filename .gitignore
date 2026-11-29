@@ -1,0 +1,19 @@
+# 忽略vllm相关PVC，目前集群版本不支持ImageVolume，先用hostpath挂镜像
+storage/
+argocd/apps/default/vllm-storage.yaml
+
+# 模型相关文件，不进git
+models/
+
+# 渲染产物
+*.rendered.yaml
+helm/*/charts/*.tgz
+
+# 本地调试残留
+.env
+*.log
+
+# 实验文件夹
+temp/*
+# 编辑器个人配置
+.vscode/

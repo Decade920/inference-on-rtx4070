@@ -1,0 +1,39 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: argocd
+  namespace: argocd
+  labels:
+    app.kubernetes.io/part-of: ai-infra
+    env: prod
+spec:
+  project: default
+  sources:
+    - repoURL: 'https://argoproj.github.io/argo-helm'
+      chart: argo-cd
+      targetRevision: 10.18.2
+      helm:
+        valueFiles:
+          - $path/helm/argocd/argocd-values.yaml
+    - repoURL: 'ssh://git@192.168.31.208:30022/bazzite/ai-infra.git'
+      targetRevision: main
+      ref: path
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: argocd
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+      - ServerSideApply=true
+      - PrunePropagationPolicy=foreground
+      - ClientSideApplyMigration=false
+    retry:
+      limit: 5
+      backoff:
+        duration: 5s
+        maxDuration: 1m
+        factor: 2
+    

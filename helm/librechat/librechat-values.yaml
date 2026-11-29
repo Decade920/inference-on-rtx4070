@@ -1,0 +1,70 @@
+# yaml-language-server: $schema: none
+# ========== 1. Secret 名（你叫 librechat-secret-env，chart 默认是 librechat-credentials-env）
+# chart 里【三处】引用同一个 secret，漏一处就起不来
+global:
+  librechat:
+    existingSecretName: librechat-secret-env
+
+librechat:
+  configEnv:
+    existingSecretName: librechat-secret-env
+    # LibreChat 的注册默认关闭（isEnabled(undefined)=false），必须显式打开，
+    # 否则前端不渲染 "Sign up"，只能看到一个没有账号可用的登录框
+    ALLOW_REGISTRATION: "true"
+
+   # ========== 2. 模型端点（不配的话起来也没模型可用）
+  configYamlContent: | 
+    version: 1.2.1
+    cache: true
+    fileStrategy: local
+    endpoints:
+      custom:
+        - name: "Local vLLM"
+          apiKey: "sk-local" # 必填，占位符
+          baseURL: "http://vllm-service.default.svc.cluster.local:8000/v1" # v1必填，请求接口
+          models:
+            default:
+              - "qwen2.5-1.5b"
+            fetch: true
+          titleConvo: true
+          titleModel: "qwen2.5-1.5b"
+          modelDisplayLabel: "Qwen2.5 1.5B"
+
+# ========== 3. Service
+service:
+  type: NodePort
+  port: 3080
+
+# ========== 4. 持久化 + 资源
+mongodb:
+  auth:
+    existingSecret: librechat-secret-env
+  persistence:
+    enabled: true
+    storageClass: "local-path"
+    size: 8Gi
+  resources:
+    requests:
+      memory: 256Mi
+      cpu: 500m
+    limits:
+      memory: 1Gi
+      cpu: 1000m
+
+meilisearch:
+  auth:
+    existingMasterKeySecret: librechat-secret-env
+  persistence:
+    enabled: true
+    storageClass: "local-path"
+    size: 2Gi
+  resources:
+    requests:
+      memory: 128Mi
+      cpu: 50m
+    limits:
+      memory: 512Mi
+      cpu: 500m
+
+ingress:
+  enabled: false

@@ -1,0 +1,44 @@
+# yaml-language-server: $schema: none
+expose:
+  type: nodePort
+  tls:
+    enabled: false
+
+# 关键：必须和实际访问地址一致,但部署之前没有nodeport端口，先让他部署起来 
+externalURL: http://192.168.31.208:30002
+
+existingSecretAdminPassword: harbor-core-secret
+existingSecretAdminPasswordKey: HARBOR_ADMIN_PASSWORD
+
+trivy:
+  enabled: false
+notary:
+  enabled: false
+
+persistence:
+  enabled: true
+  resourcePolicy: "keep"
+  persistentVolumeClaim:      # 拼写修正
+    registry:
+      storageClass: "local-path"
+      size: 10Gi
+    database:
+      storageClass: "local-path"
+      size: 2Gi
+    redis:
+      storageClass: "local-path"
+      size: 1Gi
+
+core:
+  existingSecret: harbor-core-secret
+  existingXsrfSecret: harbor-core-secret
+  secretName: harbor-core-secret
+
+jobservice:
+  existingSecret: harbor-jobservice-secret
+
+registry:
+  existingSecret: harbor-registry-secret
+  credentials:
+    # 此值完全动态生成，官方chart建议此方法，采用！
+    htpasswdString: 'harbor_registry_user:$2a$10$OBiUeQf3yiRuZ6EwpE9pVeDVtjnUIWKMLHZ5ueucZB6Xdh3i1QK2W'

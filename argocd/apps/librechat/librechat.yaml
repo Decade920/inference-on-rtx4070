@@ -1,0 +1,34 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: librechat
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
+  labels:
+    app.kubernetes.io/part-of: argocd
+    env: prod
+spec:
+  project: default
+  sources:
+    - repoURL: ghcr.io/librechat-ai/librechat-chart
+      chart: librechat
+      targetRevision: 3.2.1
+      helm:
+        valueFiles:
+          - $path/helm/librechat/librechat-values.yaml
+    
+    - repoURL: 'ssh://git@192.168.31.208:30022/bazzite/ai-infra.git'
+      targetRevision: main
+      ref: path
+  
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: librechat
+
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true

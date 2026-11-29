@@ -1,0 +1,39 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: dcgm
+  namespace: argocd
+  labels:
+    app.kubernetes.io/part-of: ai-infra
+    env: prod
+spec:
+  project: default
+  sources:
+    - repoURL: 'https://nvidia.github.io/dcgm-exporter/helm-charts'
+      chart: dcgm-exporter
+      targetRevision: 4.8.4
+      helm:
+        valueFiles:
+          - $path/helm/dcgm/dcgm-values.yaml
+    - repoURL: 'ssh://git@192.168.31.208:30022/bazzite/ai-infra.git'
+      targetRevision: main
+      ref: path
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: monitoring
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+      - ServerSideApply=true
+      - PrunePropagationPolicy=foreground
+      - ClientSideApplyMigration=false
+    retry:
+      limit: 5
+      backoff:
+        duration: 5s
+        maxDuration: 1m
+        factor: 2
+    

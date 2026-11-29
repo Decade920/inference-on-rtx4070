@@ -1,0 +1,16 @@
+# 单节点实验：关 NFD，手工声明调度约束
+runtimeClassName: nvidia
+
+nfd:
+  enabled: false
+
+# 覆盖 chart 默认的 NFD PCI 标签约束
+# （原约束依赖 feature.node.kubernetes.io/pci-10de.present，NFD 关闭后无人打这个标签）
+affinity:
+  nodeAffinity:
+    requiredDuringSchedulingIgnoredDuringExecution:
+      nodeSelectorTerms:
+        - matchExpressions:
+            - key: kubernetes.io/os
+              operator: In
+              values: ["linux"]

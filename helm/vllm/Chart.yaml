@@ -1,0 +1,7 @@
+# 生成vllm-server的chart.yaml
+# yaml-language-server: $schema:none
+apiVersion: v2
+name: vllm
+description: A Helm chart for deploying vllm-server
+type: application
+version: 0.1.0

@@ -1,0 +1,134 @@
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: gpu-dcgm-alerts
+  namespace: monitoring
+  annotations:
+    argocd.argoproj.io/sync-wave: "5"
+  labels:
+    # 必须等于 Prometheus 的 ruleSelector（= helm release 名），新集群是 prometheus-stack；
+    # 旧集群叫 prometheus，迁移后未改会导致规则静默不加载
+    release: prometheus-stack
+    app.kubernetes.io/part-of: gpu-observability
+spec:
+  groups:
+    - name: alert.rules
+      interval: 30s
+      rules:
+
+      # ── 告警 1：显存 ──────────────────────────────────────────
+        # 用"剩余 MiB"而不是百分比：当前稳态已占 90.6%，百分比阈值必然误报
+      - alert: GPUVRAMLow
+        expr: avg_over_time(DCGM_FI_DEV_FB_FREE[1m]) < 512
+        for: 2m
+        labels:
+          severity: warning
+          component: gpu
+          owner: custom
+        annotations:
+          summary: "GPU 剩余显存不足 512MiB ({{ $labels.gpu }}) @ ({{ $labels.hostname }})"
+          description: "已用 {{ $value | humanize }}MiB 剩余空间，下次 KV Cache 扩容可能直接OOM。检查 vLLM gpu-memory-utilization 与 max-num-seqs。"
+
+      - alert: GPUVRAMCritical
+        expr: avg_over_time(DCGM_FI_DEV_FB_FREE[5m]) < 200
+        for: 2m
+        labels:
+          severity: critical
+          component: gpu
+          owner: custom
+        annotations:
+          summary: "GPU 显存即将耗尽 ({{ $labels.gpu }}) @ ({{ $labels.hostname }})"
+          description: "剩余 < 200MiB，OOM 概率极高。立即确认是哪个 Pod 在涨 (见 dcgm 的 exporter_pod 标签)。"
+
+      - alert: GPUTemperatureHigh
+        expr: DCGM_FI_DEV_GPU_TEMP > 80
+        for: 5m
+        labels:
+          severity: warning
+          component: gpu
+          owner: custom
+        annotations:
+          summary: "GPU 温度 {{ $value }}°C 偏高（{{ $labels.gpu }}）"
+          description: "接近 3070 降频点（~83°C）。检查机箱风道、风扇曲线和持续负载。"
+
+      - alert: GPUTemperatureCritical
+        expr: DCGM_FI_DEV_GPU_TEMP > 85
+        for: 2m
+        labels:
+          severity: critical
+          component: gpu
+          owner: custom
+        annotations:
+          summary: "GPU 温度 {{ $value }}°C 触发降频风险（{{ $labels.gpu }}）"
+          description: "立即降低负载，否则 Perf 会掉到 P1/P0 且吞吐崩塌。"
+
+      # ── 告警 3：XID ───────────────────────────────────────────
+      # ⚠️ 环境限制（2026-11-17 实测）：WSL2 下 DCGM 无法提供 DCGM_FI_DEV_XID_ERRORS。
+      #   XID 是驱动级事件，由 Windows 侧 NVRM 处理并只写入 Windows 事件查看器，
+      #   Linux guest 侧 nvidia-smi -q 无 XID 段、dmesg 无记录，DCGM 无值可采。
+      #   规则保留：迁移到裸金属/云 GPU 后自动生效；WSL 环境下恒为 inactive（无数据，非无故障）。
+      - alert: GPUXidError
+        expr: DCGM_FI_DEV_XID_ERRORS > 0
+        for: 1m
+        labels:
+          severity: critical
+          component: gpu
+          owner: custom
+        annotations:
+          summary: "GPU 报出 XID {{ $value }}（{{ $labels.gpu }}）"
+          description: "XID 是驱动级硬件/软件错误码。79=GPU 掉卡、48=ECC、13/31=非法访问。先 dmesg -T | grep -i xid 定位，再决定重启 Pod 还是重启节点。"
+
+      # ── 告警 4：Exporter 自身掉线 ────────────────────────────
+      # 这条是"指标没了"的兜底，正好回答你那句"exporter 没抓准"
+      - alert: DCGMExporterDown
+        expr: absent(DCGM_FI_DEV_GPU_TEMP{job="dcgm-dcgm-exporter"})
+        for: 5m
+        labels:
+          severity: warning
+          component: observability
+          owner: custom
+        annotations:
+          summary: "dcgm-exporter 指标消失"
+          description: "Prometheus 已抓不到 GPU 指标。GPU 告警此刻处于失明状态，任何 OOM 都无从判断。检查 DaemonSet 是否为 Running、CDI 是否还健康。"
+
+      - alert: PodRestartedFrequently
+        expr: increase(kube_pod_container_status_restarts_total[10m]) >= 3
+        labels:
+          severity: warning
+          component: pod
+          owner: custom
+        annotations:
+          summary: "Pod 重启频繁"
+          description: "Pod 在10分钟之内重启超过3次，请检查 Pod 日志。"
+
+      - alert: NodeMemoryUtilisationHigh
+        expr: instance:node_memory_utilisation:ratio > 0.9
+        for: 5m
+        labels:
+          severity: warning
+          component: node
+          owner: custom
+        annotations:
+          summary: "节点内存利用率高"
+          description: "节点内存利用率超过90%，请检查节点内存使用情况。"
+  
+      - alert: NodeSwapTotalOffline
+        expr: node_memory_SwapTotal_bytes == 0
+        labels:
+          severity: warning
+          component: node
+          owner: custom
+        annotations:
+          summary: "节点 SWAP 空间已关闭"
+          description: "节点 SWAP 空间已关闭，请检查节点配置。"
+
+      - alert: NodeSwapUsageHigh
+        expr: node_memory_SwapFree_bytes / node_memory_SwapTotal_bytes <= 0.1
+        for: 3m
+        labels:
+          severity: warning
+          component: node
+          owner: custom
+        annotations:
+          summary: "节点 SWAP 使用率过高"
+          description: "节点 SWAP 使用率超过90%，请检查节点内存使用情况。"

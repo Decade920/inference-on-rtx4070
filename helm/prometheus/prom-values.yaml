@@ -1,0 +1,94 @@
+# yaml-language-server: $schema:none
+# 关闭WSL环境中抓不到参数的组件
+kubeEtcd:
+  enabled: false
+kubeControllerManager:
+  enabled: false
+kubeScheduler:
+  enabled: false
+kubeProxy:
+  enabled: false
+
+prometheus:
+  service:
+      type: NodePort
+      nodePort: 32090
+  prometheusSpec:
+    serviceMonitorSelectorNilUsesHelmValues: false #让prometheus选择所有的serviceMonitor
+    serviceMonitorSelector: {} #清空选择器
+    retention: 3d
+    storageSpec:
+      volumeClaimTemplate:
+        spec:
+          storageClassName: local-path
+          accessModes: ["ReadWriteOnce"]
+          resources:
+            requests:
+              storage: 10Gi
+
+prometheus-node-exporter:
+  hostRootFsMount:
+    enabled: false
+
+grafana:
+  admin:
+    existingSecret: grafana-admin-password
+    userKey: admin-user
+    passwordKey: admin-password
+  service:
+    type: NodePort
+    nodePort: 32000
+
+alertmanager:
+  alertmanagerSpec:
+    volumes:
+      - name: smtp-cred
+        secret:
+          secretName: prometheus-alert-email
+          items:
+            - key: email-smtp
+              path: smtp-password
+    volumeMounts:
+      - name: smtp-cred
+        mountPath: /etc/alertmanager/secrets/
+  service:
+    type: NodePort
+    nodePort: 32093
+  
+  config:
+    route:
+      receiver: default
+      routes:
+        - receiver: p1_promchart_alert
+          matchers: ['alertname = "Watchdog"']
+          repeat_interval: 24h
+          # 生产需粗分告警，避免告警风暴。此测试环境做细分，用做测试
+        - receiver: p1_custom_alert
+          matchers: ['severity =~ "warning|critical"','owner = "custom"']
+        - receiver: p1_promchart_alert
+          matchers: ['severity =~ "warning|critical"','owner != "custom"']
+
+    receivers:
+      - name: default
+        webhook_configs:
+          - url: 'http://alert-sink.monitoring.svc.cluster.local:8080/'
+
+      - name: p1_custom_alert
+        email_configs:
+          - to: '424221714@qq.com'
+            from: '424221714@qq.com'
+            smarthost: 'smtp.qq.com:465'
+            auth_username: '424221714@qq.com'
+            auth_password_file: /etc/alertmanager/secrets/smtp-password
+            require_tls: true
+            send_resolved: true
+
+      - name: p1_promchart_alert
+        email_configs:
+          - to: '424221714@qq.com'
+            from: '424221714@qq.com'
+            smarthost: 'smtp.qq.com:465'
+            auth_username: '424221714@qq.com'
+            auth_password_file: /etc/alertmanager/secrets/smtp-password
+            require_tls: true
+            send_resolved: true
